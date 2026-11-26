@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مساعد مذاكرة أولى ثانوي</title>
+  <style>
+    body {
+      font-family: Tahoma, Arial, sans-serif;
+      background: #121212;
+      color: #f3f3f3;
+      margin: 0;
+      padding: 16px;
+      line-height: 1.6;
+    }
+    .box {
+      max-width: 720px;
+      margin: 0 auto 14px auto;
+      background: #1e1e1e;
+      border: 1px solid #333;
+      border-radius: 10px;
+      padding: 14px;
+    }
+    h2 {
+      margin: 0 0 12px 0;
+      font-size: 20px;
+      color: #4ea8de;
+    }
+    label {
+      display: block;
+      margin-top: 10px;
+      margin-bottom: 5px;
+      font-weight: bold;
+      font-size: 14px;
+    }
+    input[type="password"],
+    input[type="text"],
+    select,
+    input[type="file"] {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid #444;
+      background: #2a2a2a;
+      color: #fff;
+      font-size: 14px;
+    }
+    button {
+      margin-top: 12px;
+      width: 100%;
+      padding: 12px;
+      border: none;
+      border-radius: 8px;
+      background: #2b7de9;
+      color: #fff;
+      font-size: 15px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .secondary-btn {
+      background: #2e7d32;
+    }
+    .status {
+      margin-top: 10px;
+      font-size: 13px;
+      color: #90caf9;
+      white-space: pre-line;
+    }
+    .book-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-top: 8px;
+    }
+    .book-row span {
+      flex: 1;
+      font-size: 13px;
+    }
+    .book-row select {
+      flex: 1.4;
+      margin-top: 0;
+    }
+    #previewImg {
+      display: none;
+      max-width: 100%;
+      max-height: 260px;
+      margin-top: 10px;
+      border-radius: 8px;
+      border: 1px solid #444;
+    }
+    #answerBox {
+      background: #161616;
+      border: 1px solid #3a3a3a;
+      border-radius: 8px;
+      padding: 12px;
+      margin-top: 10px;
+      white-space: pre-wrap;
+      min-height: 80px;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="box">
+    <h2>إعدادات المفتاح والكتب (أولى ثانوي)</h2>
+
+    <label for="apiKeyInput">مفتاح Gemini API</label>
+    <input type="password" id="apiKeyInput" placeholder="الصق مفتاح AIza... هنا" />
+    <button id="saveKeyBtn">حفظ المفتاح على هذا الجهاز</button>
+
+    <label for="multiPdfInput">رفع ملفات الكتب (PDF سكانر) دفعة واحدة</label>
+    <input type="file" id="multiPdfInput" accept="application/pdf" multiple />
+    <button id="uploadBooksBtn" class="secondary-btn">رفع الكتب المحددة</button>
+
+    <div id="booksMappingArea"></div>
+    <button id="saveMappingBtn">حفظ ربط الكتب بالمواد</button>
+
+    <div id="setupStatus" class="status"></div>
+  </div>
+
+  <div class="box">
+    <h2>تصوير السؤال وحله من الكتاب</h2>
+
+    <label for="subjectSelect">اختر المادة</label>
+    <select id="subjectSelect">
+      <option value="عربي">عربي</option>
+      <option value="علوم متكاملة">علوم متكاملة</option>
+      <option value="تاريخ">تاريخ</option>
+      <option value="فلسفة">فلسفة</option>
+      <option value="رياضة">رياضة</option>
+      <option value="إنجليزي">إنجليزي</option>
+    </select>
+
+    <label for="cameraInput">صوّر السؤال بالكاميرا أو اختر صورة</label>
+    <input type="file" id="cameraInput" accept="image/*" capture="environment" />
+    <img id="previewImg" alt="معاينة السؤال" />
+
+    <button id="solveBtn" class="secondary-btn">حل السؤال من الكتاب المرفق فقط</button>
+    <div id="solveStatus" class="status"></div>
+
+    <label>الإجابة</label>
+    <div id="answerBox">ستظهر الإجابة هنا...</div>
+  </div>
+
+  <script>
+    const SUBJECTS = ["عربي", "علوم متكاملة", "تاريخ", "فلسفة", "رياضة", "إنجليزي"];
+    const MODEL_NAME = "gemini-2.5-flash";
+
+    const apiKeyInput = document.getElementById("apiKeyInput");
+    const saveKeyBtn = document.getElementById("saveKeyBtn");
+    const multiPdfInput = document.getElementById("multiPdfInput");
+    const uploadBooksBtn = document.getElementById("uploadBooksBtn");
+    const booksMappingArea = document.getElementById("booksMappingArea");
+    const saveMappingBtn = document.getElementById("saveMappingBtn");
+    const setupStatus = document.getElementById("setupStatus");
+
+    const subjectSelect = document.getElementById("subjectSelect");
+    const cameraInput = document.getElementById("cameraInput");
+    const previewImg = document.getElementById("previewImg");
+    const solveBtn = document.getElementById("solveBtn");
+    const solveStatus = document.getElementById("solveStatus");
+    const answerBox = document.getElementById("answerBox");
+
+    let uploadedFiles = JSON.parse(localStorage.getItem("uploadedBooksList") || "[]");
+    let subjectToFileUri = JSON.parse(localStorage.getItem("subjectToFileUri") || "{}");
+
+    const savedKey = localStorage.getItem("geminiApiKey") || "";
+    if (savedKey) apiKeyInput.value = savedKey;
+
+    function renderMappingUI() {
+      booksMappingArea.innerHTML = "";
+      if (!uploadedFiles.length) return;
+
+      const title = document.createElement("label");
+      title.textContent = "اربط كل كتاب مرفوع بمادته:";
+      booksMappingArea.appendChild(title);
+
+      SUBJECTS.forEach((subj) => {
+        const row = document.createElement("div");
+        row.className = "book-row";
+
+        const label = document.createElement("span");
+        label.textContent = subj;
+
+        const sel = document.createElement("select");
+        sel.dataset.subject = subj;
+
+        const emptyOpt = document.createElement("option");
+        emptyOpt.value = "";
+        emptyOpt.textContent = "-- اختر كتاب --";
+        sel.appendChild(emptyOpt);
+
+        uploadedFiles.forEach((f) => {
+          const opt = document.createElement("option");
+          opt.value = f.uri;
+          opt.textContent = f.displayName;
+          if (subjectToFileUri[subj] === f.uri) {
+            opt.selected = true;
+          }
+          sel.appendChild(opt);
+        });
+
+        row.appendChild(label);
+        row.appendChild(sel);
+        booksMappingArea.appendChild(row);
+      });
+    }
+
+    renderMappingUI();
+
+    saveKeyBtn.addEventListener("click", () => {
+      const key = apiKeyInput.value.trim();
+      if (!key) {
+        setupStatus.textContent = "اكتب مفتاح الـ API أولاً.";
+        return;
+      }
+      localStorage.setItem("geminiApiKey", key);
+      setupStatus.textContent = "تم حفظ مفتاح الـ API بنجاح.";
+    });
+
+    async function uploadSinglePdf(file, apiKey) {
+      const startRes = await fetch(
+        `https://generativelanguage.googleapis.com/upload/v1beta/files?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: "POST",
+          headers: {
+            "X-Goog-Upload-Command": "start",
+            "X-Goog-Upload-Header-Content-Length": String(file.size),
+            "X-Goog-Upload-Header-Content-Type": "application/pdf",
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({ file: { display_name: file.name } })
+        }
+      );
+
+      if (!startRes.ok) {
+        const errText = await startRes.text();
+        throw new Error(`فشل بدء رفع ${file.name}: ${errText}`);
+      }
+
+      const uploadUrl = startRes.headers.get("X-Goog-Upload-URL");
+      if (!uploadUrl) {
+        throw new Error(`لم يتم استلام رابط الرفع لملف ${file.name}`);
+      }
+
+      const uploadRes = await fetch(uploadUrl, {
+        method: "POST",
+        headers: {
+          "X-Goog-Upload-Offset": "0",
+          "X-Goog-Upload-Command": "upload, finalize",
+          "Content-Type": "application/pdf"
+        },
+        body: file
+      });
+
+      if (!uploadRes.ok) {
+        const errText = await uploadRes.text();
+        throw new Error(`فشل إرسال محتوى ${file.name}: ${errText}`);
+      }
+
+      const data = await uploadRes.json();
+      return {
+        displayName: file.name,
+        uri: data.file.uri,
+        name: data.file.name,
+        mimeType: data.file.mimeType || "application/pdf"
+      };
+    }
+
+    uploadBooksBtn.addEventListener("click", async () => {
+      const apiKey = (localStorage.getItem("geminiApiKey") || apiKeyInput.value).trim();
+      if (!apiKey) {
+        setupStatus.textContent = "أدخل مفتاح Gemini API أولاً.";
+        return;
+      }
+
+      const files = Array.from(multiPdfInput.files || []);
+      if (!files.length) {
+        setupStatus.textContent = "اختر ملفات الـ PDF أولاً.";
+        return;
+      }
+
+      uploadBooksBtn.disabled = true;
+      setupStatus.textContent = `جاري رفع ${files.length} ملف...`;
+
+      const newUploaded = [];
+      try {
+        for (let i = 0; i < files.length; i++) {
+          setupStatus.textContent = `جاري رفع (${i + 1} من ${files.length}): ${files[i].name}`;
+          const info = await uploadSinglePdf(files[i], apiKey);
+          newUploaded.push(info);
+        }
+        uploadedFiles = newUploaded;
+        localStorage.setItem("uploadedBooksList", JSON.stringify(uploadedFiles));
+        renderMappingUI();
+        setupStatus.textContent = `تم رفع ${uploadedFiles.length} ملف بنجاح. اختر كتاب كل مادة ثم اضغط حفظ الربط.`;
+      } catch (err) {
+        setupStatus.textContent = err.message;
+      } finally {
+        uploadBooksBtn.disabled = false;
+      }
+    });
+
+    saveMappingBtn.addEventListener("click", () => {
+      const selects = booksMappingArea.querySelectorAll("select[data-subject]");
+      const map = {};
+      selects.forEach((s) => {
+        if (s.value) map[s.dataset.subject] = s.value;
+      });
+      subjectToFileUri = map;
+      localStorage.setItem("subjectToFileUri", JSON.stringify(subjectToFileUri));
+      setupStatus.textContent = "تم حفظ ربط الكتب بالمواد.";
+    });
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = String(reader.result || "");
+          const base64 = result.split(",")[1];
+          resolve(base64);
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    cameraInput.addEventListener("change", () => {
+      const file = cameraInput.files && cameraInput.files[0];
+      if (!file) return;
+      previewImg.src = URL.createObjectURL(file);
+      previewImg.style.display = "block";
+    });
+
+    solveBtn.addEventListener("click", async () => {
+      const apiKey = (localStorage.getItem("geminiApiKey") || apiKeyInput.value).trim();
+      if (!apiKey) {
+        solveStatus.textContent = "أدخل مفتاح Gemini API أولاً.";
+        return;
+      }
+
+      const subject = subjectSelect.value;
+      const bookUri = subjectToFileUri[subject];
+      if (!bookUri) {
+        solveStatus.textContent = `لم يتم ربط كتاب لمادة (${subject}). ارفع الكتب واحفظ الربط أولاً.`;
+        return;
+      }
+
+      const imgFile = cameraInput.files && cameraInput.files[0];
+      if (!imgFile) {
+        solveStatus.textContent = "صوّر السؤال بالكاميرا أو اختر صورة أولاً.";
+        return;
+      }
+
+      solveBtn.disabled = true;
+      solveStatus.textContent = "جاري قراءة الكتاب وحل السؤال من محتواه فقط...";
+      answerBox.textContent = "";
+
+      try {
+        const imgBase64 = await fileToBase64(imgFile);
+
+        const body = {
+          system_instruction: {
+            parts: [
+              {
+                text:
+                  "أنت مساعد مذاكرة لطلاب الصف الأول الثانوي. اعتمد حصرياً على المعلومات والقوانين والشرح والاختيارات الموجودة داخل ملف الكتاب المرفق فقط. لا تضف أي معلومة أو شرح أو قاعدة من خارج الكتاب المرفق. إذا لم تجد الإجابة أو المعلومة المطلوبة في الكتاب المرفق، اكتب بوضوح: غير موجود في الكتاب المرفق."
+              }
+            ]
+          },
+          contents: [
+            {
+              role: "user",
+              parts: [
+                {
+                  file_data: {
+                    file_uri: bookUri,
+                    mime_type: "application/pdf"
+                  }
+                },
+                {
+                  inline_data: {
+                    mime_type: imgFile.type || "image/jpeg",
+                    data: imgBase64
+                  }
+                },
+                {
+                  text: `المادة: ${subject}. اقرأ السؤال الموجود في الصورة وحله بالاعتماد على الكتاب المرفق فقط دون أي زيادة من خارج الكتاب.`
+                }
+              ]
+            }
+          ]
+        };
+
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${MODEL_NAME}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body)
+          }
+        );
+
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error?.message || "حدث خطأ أثناء طلب الحل.");
+        }
+
+        const text =
+          data.candidates?.[0]?.content?.parts
+            ?.map((p) => p.text || "")
+            .join("\n")
+            .trim() || "لم يتم استلام نص إجابة.";
+
+        answerBox.textContent = text;
+        solveStatus.textContent = "تم الحل.";
+      } catch (err) {
+        solveStatus.textContent = `خطأ: ${err.message}`;
+      } finally {
+        solveBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
